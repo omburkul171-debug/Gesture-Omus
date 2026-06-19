@@ -1,0 +1,6 @@
+{
+  "name": "SOFTOMUS — GestureForge",
+  "description": "Real-time 3D sculpture tool using hand gestures via webcam, MediaPipe, and Three.js.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

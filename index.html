@@ -1,0 +1,1232 @@
+<!-- SOFTOMUS GestureForge | Built with MediaPipe + Three.js -->
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SOFTOMUS — GestureForge</title>
+    <!-- Tailwind CSS Play CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: {
+              mono: ['"Courier New"', 'Courier', 'monospace'],
+            }
+          }
+        }
+      }
+    </script>
+    <!-- Custom Glowing Styles & Animations -->
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@700;900&family=JetBrains+Mono:wght@400;700&display=swap');
+      
+      body {
+        background-color: #000000;
+        font-family: 'JetBrains Mono', 'Courier New', monospace;
+      }
+      
+      /* Grid scanline animation */
+      @keyframes scanline {
+        0% { transform: translateY(-100%); }
+        100% { transform: translateY(100vh); }
+      }
+      .scanline {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 6px;
+        background: linear-gradient(to bottom, rgba(0, 255, 255, 0) 0%, rgba(0, 255, 255, 0.15) 50%, rgba(0, 255, 255, 0) 100%);
+        animation: scanline 8s linear infinite;
+        pointer-events: none;
+        z-index: 35;
+      }
+
+      /* Sci-fi HUD corners */
+      .hud-corner {
+        position: absolute;
+        width: 24px;
+        height: 24px;
+        border-color: #00FFFF;
+        border-width: 0px;
+        pointer-events: none;
+        z-index: 40;
+        filter: drop-shadow(0 0 4px rgba(0, 255, 255, 0.4));
+      }
+      .corner-tl { top: 16px; left: 16px; border-top-width: 3px; border-left-width: 3px; }
+      .corner-tr { top: 16px; right: 16px; border-top-width: 3px; border-right-width: 3px; }
+      .corner-bl { bottom: 16px; left: 16px; border-bottom-width: 3px; border-left-width: 3px; }
+      .corner-br { bottom: 16px; right: 16px; border-bottom-width: 3px; border-right-width: 3px; }
+
+      /* Neon glows */
+      .neon-glow-cyan {
+        text-shadow: 0 0 10px rgba(0, 255, 255, 0.8), 0 0 20px rgba(0, 255, 255, 0.3);
+      }
+      .neon-glow-white {
+        text-shadow: 0 0 12px rgba(255, 255, 255, 0.9), 0 0 24px rgba(255, 255, 255, 0.4);
+      }
+      .border-neon-cyan {
+        box-shadow: 0 0 12px rgba(0, 255, 255, 0.25), inset 0 0 8px rgba(0, 255, 255, 0.15);
+        border: 1px solid rgba(0, 255, 255, 0.5);
+      }
+      .border-neon-cyan:hover {
+        box-shadow: 0 0 20px rgba(0, 255, 255, 0.5), inset 0 0 12px rgba(0, 255, 255, 0.25);
+        border-color: rgba(0, 255, 255, 0.9);
+      }
+      
+      /* Hide standard scrollbars */
+      ::-webkit-scrollbar {
+        display: none;
+      }
+    </style>
+
+    <!-- MediaPipe Hands + Webcams utils -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+    <!-- Three.js Library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  </head>
+  <body class="margin-0 padding-0 w-full h-full overflow-hidden select-none">
+
+    <!-- Scanline scan effect -->
+    <div class="scanline"></div>
+
+    <!-- HUD Brackets -->
+    <div class="hud-corner corner-tl"></div>
+    <div class="hud-corner corner-tr"></div>
+    <div class="hud-corner corner-bl"></div>
+    <div class="hud-corner corner-br"></div>
+
+    <!-- Canvas Containers -->
+    <!-- overlay-canvas elements shows cameras feed + interactive skeleton skeleton tracker lines -->
+    <canvas id="overlay-canvas" class="absolute inset-0 w-full h-full object-cover pointer-events-none z-10"></canvas>
+    
+    <!-- webgl-canvas is translucent where the 3D glowing sculptures reside -->
+    <canvas id="webgl-canvas" class="absolute inset-0 w-full h-full z-20"></canvas>
+
+    <!-- Hidden Video element for streaming webcam frame to hand detector -->
+    <video id="webcam" class="hidden" autoplay playsinline muted></video>
+
+    <!-- Primary Front HUD layout -->
+    <div class="absolute inset-0 flex flex-col justify-between p-6 pointer-events-none z-30 font-mono text-xs text-zinc-400">
+      
+      <!-- Top Section -->
+      <div class="flex justify-between items-start">
+        
+        <!-- Top Left Brand identity -->
+        <div class="flex flex-col space-y-1">
+          <div class="text-[32px] font-black tracking-widest text-white leading-tight uppercase neon-glow-white font-['Space+Grotesk']">
+            SOFTOMUS
+          </div>
+          <div class="flex items-center space-x-2">
+            <span class="text-xs tracking-wider text-cyan-400 uppercase font-extrabold">GestureForge</span>
+            <span class="text-[9px] text-zinc-600 font-bold tracking-widest uppercase border border-zinc-900 px-1 bg-black/60">V.1.0-LIVE</span>
+          </div>
+          <div class="text-[9px] text-zinc-500 tracking-wider">Shape the Void.</div>
+        </div>
+
+        <!-- Top Right System status console -->
+        <div class="flex flex-col space-y-2 text-right bg-black/50 border border-zinc-900 p-3 h-auto rounded backdrop-blur-xs pointer-events-auto">
+          <div class="text-[10px] text-zinc-500 border-b border-zinc-900 pb-1 mb-1 text-left font-bold tracking-widest">
+            📊 TELEMETRY STATUS
+          </div>
+          <div class="flex justify-between space-x-12">
+            <span class="text-zinc-500">PROXIMITY NODES :</span>
+            <span id="nodes-count" class="text-cyan-400 font-bold">0</span>
+          </div>
+          <div class="flex justify-between space-x-12">
+            <span class="text-zinc-500">SCULPTED FACES :</span>
+            <span id="faces-count" class="text-purple-400 font-bold">0</span>
+          </div>
+          <div class="flex justify-between space-x-12">
+            <span class="text-zinc-500">SCULPTURE MODE :</span>
+            <span id="sculpture-mode" class="text-emerald-400 font-bold tracking-tight">ACTIVE</span>
+          </div>
+          <div class="flex justify-between space-x-12">
+            <span class="text-zinc-500">RENDER RATE    :</span>
+            <span id="fps-display" class="text-white font-bold">-- FPS</span>
+          </div>
+          <div class="flex justify-between space-x-12 border-t border-zinc-900 pt-1 mt-1">
+            <span class="text-zinc-600">INPUT ENGINE   :</span>
+            <span id="hands-tracker" class="text-rose-500 font-bold">NO HANDS</span>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Center Active Gesture Text display -->
+      <div class="flex justify-center w-full my-auto mt-auto">
+        <div id="gesture-banner" class="bg-black/80 border border-cyan-500/20 px-8 py-3 rounded-full text-sm font-bold tracking-widest text-cyan-400 backdrop-blur-md shadow-[0_0_15px_rgba(0,255,255,0.1)] transition-all duration-300 transform">
+          ● WAITING FOR NEUROLINK CONNECTIONS...
+        </div>
+      </div>
+
+      <!-- Bottom HUD Utilities -->
+      <div class="flex justify-between items-center mt-auto pt-4 border-t border-zinc-900/40">
+        
+        <!-- Bottom Left controls indicators -->
+        <div class="hidden md:flex flex-col space-y-1">
+          <div class="flex items-center space-x-4">
+            <div class="flex items-center space-x-1.5 bg-zinc-950 px-2 py-0.5 rounded border border-zinc-900">
+              <span class="text-[9px] font-bold text-cyan-400">R-HAND</span>
+              <span class="text-[9px] text-zinc-500">SCULPT/GESTURES</span>
+            </div>
+            <div class="flex items-center space-x-1.5 bg-zinc-950 px-2 py-0.5 rounded border border-zinc-900">
+              <span class="text-[9px] font-bold text-purple-400">L-HAND</span>
+              <span class="text-[9px] text-zinc-500">CAMERA ROTATE</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Center Audio status toggles indicator -->
+        <div class="flex items-center space-x-2 bg-black/60 px-3 py-1.5 rounded border border-zinc-900">
+          <div class="w-2 h-2 rounded-full bg-cyan-400 animate-ping"></div>
+          <span class="text-[10px] text-cyan-400 font-bold tracking-wider">AUDIO SYNTH: CALIBRATED</span>
+        </div>
+
+        <!-- Bottom Right Action: snapshots export -->
+        <button id="capture-btn" class="pointer-events-auto px-6 py-2.5 bg-zinc-950 font-bold text-cyan-400 border-neon-cyan uppercase tracking-widest text-[11px] transition-all duration-300 rounded cursor-pointer active:scale-95">
+          📸 Capture Sculpture
+        </button>
+
+      </div>
+
+    </div>
+
+    <!-- Retro/Futuristic Neurolink Initiation Layer & Loading -->
+    <div id="landing-screen" class="fixed inset-0 bg-black flex flex-col items-center justify-center z-50 p-6 select-none font-mono text-center transition-opacity duration-1000">
+      
+      <!-- Inside HUD borders -->
+      <div class="absolute top-4 left-4 w-10 h-10 border-t-2 border-l-2 border-cyan-500"></div>
+      <div class="absolute top-4 right-4 w-10 h-10 border-t-2 border-r-2 border-cyan-500"></div>
+      <div class="absolute bottom-4 left-4 w-10 h-10 border-b-2 border-l-2 border-cyan-500"></div>
+      <div class="absolute bottom-4 right-4 w-10 h-10 border-b-2 border-r-2 border-cyan-500"></div>
+
+      <div class="space-y-6 max-w-xl p-8 bg-zinc-950/80 border border-zinc-900/60 rounded backdrop-blur-md shadow-[0_0_50px_rgba(0,0,0,1)]">
+        
+        <div class="space-y-2">
+          <h1 class="text-6xl font-black text-white tracking-widest uppercase filter drop-shadow-[0_0_15px_rgba(255,255,255,0.7)] font-['Space+Grotesk']">
+            SOFTOMUS
+          </h1>
+          <h2 class="text-cyan-400 tracking-widest text-xs uppercase font-extrabold">
+            Shape the Void — GestureForge
+          </h2>
+          <div class="w-16 h-[2px] bg-cyan-500 mx-auto my-3"></div>
+        </div>
+        
+        <p class="text-xs text-zinc-400 leading-relaxed text-justify px-4">
+          SOFTOMUS projects your hands into a mathematical subspace. Using your webcam, carve 3D vectors out of the pitch-black void. No touch. No keyboard. Pure kinetic geometry.
+        </p>
+
+        <!-- Command controls table cheatsheet -->
+        <div class="text-left border border-zinc-800 p-5 rounded text-[11px] space-y-3 text-zinc-400 bg-black/80 font-mono">
+          <div class="text-cyan-400 font-bold tracking-widest uppercase text-[10px] pb-1 border-b border-zinc-900">
+            🕹️ IN-AIR HAND INTERACTIVE PROTOCOLS:
+          </div>
+          <div class="grid grid-cols-12 gap-1">
+            <span class="col-span-3 text-cyan-400 font-bold">👉 R-INDEX :</span>
+            <span class="col-span-9 leading-relaxed">Extrude vector nodes in 3D (threshold triggers lines & faces)</span>
+          </div>
+          <div class="grid grid-cols-12 gap-1">
+            <span class="col-span-3 text-cyan-400 font-bold">🖐 L-HAND  :</span>
+            <span class="col-span-9 leading-relaxed">Tilt left hand up/down/left to orbit and angle camera views</span>
+          </div>
+          <div class="grid grid-cols-12 gap-1">
+            <span class="col-span-3 text-purple-400 font-bold">✌ PEACE   :</span>
+            <span class="col-span-9 leading-relaxed">Freeze Mode toggle (Slow auto-spin / Idle drift camera)</span>
+          </div>
+          <div class="grid grid-cols-12 gap-1">
+            <span class="col-span-3 text-purple-400 font-bold">👊 FIST    :</span>
+            <span class="col-span-9 leading-relaxed">Destruction sequence — instantly erases the last 5 nodes</span>
+          </div>
+          <div class="grid grid-cols-12 gap-1">
+            <span class="col-span-3 text-purple-400 font-bold">🤙 PINCH   :</span>
+            <span class="col-span-9 leading-relaxed">Color Cycle state (4 cyber presets: Cyan / Purple / Gold / Emerald)</span>
+          </div>
+          <div class="grid grid-cols-12 gap-1">
+            <span class="col-span-3 text-purple-400 font-bold">🖐 PALM    :</span>
+            <span class="col-span-9 leading-relaxed">Gravitational collapse (Explodes structure outwards, then snaps back)</span>
+          </div>
+        </div>
+
+        <div class="flex flex-col items-center space-y-4 pt-1">
+          <button id="activate-btn" class="relative group px-12 py-4 bg-transparent border border-cyan-500 font-bold text-cyan-400 uppercase tracking-widest text-xs hover:bg-cyan-500/10 transition-all duration-300 shadow-[0_0_20px_rgba(0,255,255,0.2)] cursor-pointer active:scale-95">
+            Initiate Neurolink
+            <span class="absolute inset-0 border border-cyan-400 filter blur-xs group-hover:scale-105 transition-transform"></span>
+          </button>
+          
+          <div id="status-text" class="text-[10px] text-zinc-500 font-mono tracking-widest uppercase animate-pulse">
+            CALIBRATING NEURAL LINK... SYSTEM STANDBY.
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Interactive scripting mechanics -->
+    <script>
+      // ----------------- STATE DECLARATIONS & DOM OBJECTS -----------------
+      const overlayCanvas = document.getElementById('overlay-canvas');
+      const webglCanvas = document.getElementById('webgl-canvas');
+      const videoElement = document.getElementById('webcam');
+      const landingScreen = document.getElementById('landing-screen');
+      const activateButton = document.getElementById('activate-btn');
+      const statusText = document.getElementById('status-text');
+      const captureButton = document.getElementById('capture-btn');
+      
+      const nodesCountEl = document.getElementById('nodes-count');
+      const facesCountEl = document.getElementById('faces-count');
+      const modeEl = document.getElementById('sculpture-mode');
+      const fpsEl = document.getElementById('fps-display');
+      const handsEl = document.getElementById('hands-tracker');
+      const gestureBanner = document.getElementById('gesture-banner');
+
+      // ----------------- COGNITIVE AUDIO SYNTH ENGINE (Web Audio API) -----------------
+      let audioCtx = null;
+
+      function initAudio() {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+      }
+
+      function playPingSound() {
+        initAudio();
+        if (!audioCtx) return;
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, now); // Beautiful clean A5 tone
+        
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        osc.start();
+        osc.stop(now + 0.12);
+      }
+
+      function playChordSound() {
+        initAudio();
+        if (!audioCtx) return;
+        const now = audioCtx.currentTime;
+        // Harmonic Major Chord (C5, E5, G5)
+        const partials = [523.25, 659.25, 783.99];
+        
+        partials.forEach(freq => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now);
+
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+
+          osc.start();
+          osc.stop(now + 0.35);
+        });
+      }
+
+      function playColorSwooshSound() {
+        initAudio();
+        if (!audioCtx) return;
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(180, now);
+        osc.frequency.exponentialRampToValueAtTime(900, now + 0.3);
+
+        gain.gain.setValueAtTime(0.15, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        osc.start();
+        osc.stop(now + 0.3);
+      }
+
+      function playExplodeSound() {
+        initAudio();
+        if (!audioCtx) return;
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+
+        osc.type = 'sine';
+        // Massive bass sweep kick drum thump
+        osc.frequency.setValueAtTime(160, now);
+        osc.frequency.exponentialRampToValueAtTime(35, now + 0.35);
+
+        gain.gain.setValueAtTime(0.4, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        osc.start();
+        osc.stop(now + 0.35);
+      }
+
+      function playFistSound() {
+        initAudio();
+        if (!audioCtx) return;
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(250, now);
+        osc.frequency.exponentialRampToValueAtTime(70, now + 0.2);
+
+        gain.gain.setValueAtTime(0.12, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        osc.start();
+        osc.stop(now + 0.22);
+      }
+
+      // ----------------- COLOR CYCLE MESH COLOR SCHEMES -----------------
+      const PALETTES = [
+        {
+          name: "CYAN STORM",
+          nodeColor: 0x00FFFF, // glowing cyan
+          lineColor: 0x0088FF, // blue connector
+          faceColor: 0x7B2FBE, // purple face
+          glowHex: '#00FFFF'
+        },
+        {
+          name: "CYBERPUNK PURPLE",
+          nodeColor: 0xFF00FF, // hot magenta
+          lineColor: 0x7B2FBE, // deep violet
+          faceColor: 0x00FFFF, // retro cyan face
+          glowHex: '#FF00FF'
+        },
+        {
+          name: "NEON FORGE",
+          nodeColor: 0x00FF88, // radioactive green
+          lineColor: 0x00FFFF, // cyan connector
+          faceColor: 0xFF5500, // safety orange face
+          glowHex: '#00FF88'
+        },
+        {
+          name: "GOLDEN CITADEL",
+          nodeColor: 0xFFD700, // luxurious yellow/gold
+          lineColor: 0xFF5500, // orange connector
+          faceColor: 0x0044FF, // blue backing face
+          glowHex: '#FFD700'
+        }
+      ];
+      let currentPaletteIndex = 0;
+
+      // ----------------- 3D GRAPHICS SCENE SETUP (THREE.js) -----------------
+      let scene, camera, renderer;
+      let sculptureGroup;
+      let pointerMesh;
+      
+      // Sculpture lists containing placed object models
+      const nodes = [];  // { id, position, originalPosition, mesh }
+      const lines = [];  // { mesh, nodeA, nodeB }
+      const faces = [];  // { mesh, geometry, nodeA, nodeB, nodeC }
+
+      // Smooth camera orbit coordinates
+      let currentAzimuth = 0;
+      let currentElevation = 0.1;
+      
+      // Physical sculpt pointer tracking positions
+      let pointerX = 0, pointerY = 0, pointerZ = -2;
+      
+      // Control flags
+      let isFreezeModeActive = false; // toggled by✌ peace gesture
+      let isExploding = false;        // active during Open Hand gesture
+      let explodeFactor = 0.0;
+      
+      function init3D() {
+        scene = new THREE.Scene();
+        // subtle black space fog
+        scene.fog = new THREE.FogExp2(0x000000, 0.02);
+
+        camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.set(0, 0, 18);
+
+        renderer = new THREE.WebGLRenderer({
+          canvas: webglCanvas,
+          antialias: true,
+          alpha: true, // Transparent WebGL allows faint canvas webcam backing to compile
+          preserveDrawingBuffer: true // Required for png snapshots
+        });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+        // Create container grouping for the 3D sculpture model elements
+        sculptureGroup = new THREE.Group();
+        scene.add(sculptureGroup);
+
+        // Core 3D Cursor pointer mesh for right index tip position
+        const coreCursorGeom = new THREE.SphereGeometry(0.3, 16, 16);
+        const coreCursorMat = new THREE.MeshBasicMaterial({
+          color: PALETTES[currentPaletteIndex].nodeColor,
+          toneMapped: false
+        });
+        
+        const outerCursorGeom = new THREE.SphereGeometry(0.6, 16, 16);
+        const outerCursorMat = new THREE.MeshBasicMaterial({
+          color: PALETTES[currentPaletteIndex].nodeColor,
+          transparent: true,
+          opacity: 0.25,
+          blending: THREE.AdditiveBlending
+        });
+
+        pointerMesh = new THREE.Group();
+        pointerMesh.add(new THREE.Mesh(coreCursorGeom, coreCursorMat));
+        pointerMesh.add(new THREE.Mesh(outerCursorGeom, outerCursorMat));
+        scene.add(pointerMesh);
+
+        // Grid platform helper at bottom Y = -6 coordinates
+        const platformGrid = new THREE.GridHelper(32, 32, 0x00FFFF, 0x112222);
+        platformGrid.position.y = -6;
+        platformGrid.material.opacity = 0.45;
+        platformGrid.material.transparent = true;
+        scene.add(platformGrid);
+
+        // Particle Void dust field
+        const starGeom = new THREE.BufferGeometry();
+        const starCount = 350;
+        const starCoords = new Float32Array(starCount * 3);
+        
+        for (let i = 0; i < starCount * 3; i++) {
+          starCoords[i] = (Math.random() - 0.5) * 45;
+        }
+        
+        starGeom.setAttribute('position', new THREE.BufferAttribute(starCoords, 3));
+        const starMaterial = new THREE.PointsMaterial({
+          size: 0.08,
+          color: 0x00FFFF,
+          transparent: true,
+          opacity: 0.35,
+          blending: THREE.AdditiveBlending
+        });
+        
+        const spaceStars = new THREE.Points(starGeom, starMaterial);
+        scene.add(spaceStars);
+
+        // Drift background stars slowly
+        window.spaceStars = spaceStars;
+      }
+
+      // Adjust camera viewport aspect relative to screen resizing
+      window.addEventListener('resize', () => {
+        if (!camera || !renderer) return;
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // ----------------- SCULPTURE GENERATOR ALGORITHMS -----------------
+      const MAX_CONNECTION_LIMIT = 2.8; // Radius thresholds inside 3D space
+      let lastPlacedTime = 0;
+      let lastPlacedPos = null;
+
+      function addNode(x, y, z) {
+        const pal = PALETTES[currentPaletteIndex];
+        
+        const newNode = {
+          id: Date.now() + Math.random(),
+          position: new THREE.Vector3(x, y, z),
+          originalPosition: new THREE.Vector3(x, y, z),
+          mesh: null
+        };
+
+        // Instantiates point sphere orb inside 3D group
+        const nodeGroup = new THREE.Group();
+        const mainSphere = new THREE.Mesh(
+          new THREE.SphereGeometry(0.18, 16, 16),
+          new THREE.MeshBasicMaterial({ color: pal.nodeColor })
+        );
+        const glowSphere = new THREE.Mesh(
+          new THREE.SphereGeometry(0.38, 16, 16),
+          new THREE.MeshBasicMaterial({
+            color: pal.nodeColor,
+            transparent: true,
+            opacity: 0.22,
+            blending: THREE.AdditiveBlending
+          })
+        );
+        
+        nodeGroup.add(mainSphere);
+        nodeGroup.add(glowSphere);
+        nodeGroup.position.copy(newNode.position);
+        
+        sculptureGroup.add(nodeGroup);
+        newNode.mesh = nodeGroup;
+
+        // Trace and connect with dynamic lines to all pre-existing neighboring elements
+        const neighbors = [];
+        nodes.forEach(prev => {
+          const distance = newNode.position.distanceTo(prev.position);
+          if (distance < MAX_CONNECTION_LIMIT) {
+            neighbors.push(prev);
+
+            // Construct glowing line segment mesh
+            const lineGeom = new THREE.BufferGeometry().setFromPoints([
+              newNode.position,
+              prev.position
+            ]);
+            const lineMat = new THREE.LineBasicMaterial({
+              color: pal.lineColor,
+              transparent: true,
+              opacity: 0.7,
+              blending: THREE.AdditiveBlending
+            });
+            const lineMesh = new THREE.Line(lineGeom, lineMat);
+            sculptureGroup.add(lineMesh);
+
+            lines.push({
+              mesh: lineMesh,
+              nodeA: newNode,
+              nodeB: prev
+            });
+          }
+        });
+
+        // Search coordinate triplet triangles amongst neighboring points
+        let playTriChord = false;
+        for (let i = 0; i < neighbors.length; i++) {
+          for (let j = i + 1; j < neighbors.length; j++) {
+            const na = neighbors[i];
+            const nb = neighbors[j];
+
+            // If neighbor nodes A & B are also close, form triangle face!
+            if (na.position.distanceTo(nb.position) < MAX_CONNECTION_LIMIT) {
+              const triangleGeom = new THREE.BufferGeometry();
+              const pointsArr = new Float32Array([
+                newNode.position.x, newNode.position.y, newNode.position.z,
+                na.position.x, na.position.y, na.position.z,
+                nb.position.x, nb.position.y, nb.position.z
+              ]);
+              
+              triangleGeom.setAttribute('position', new THREE.BufferAttribute(pointsArr, 3));
+              triangleGeom.computeVertexNormals();
+
+              const faceMat = new THREE.MeshBasicMaterial({
+                color: pal.faceColor,
+                side: THREE.DoubleSide,
+                transparent: true,
+                opacity: 0.35,
+                depthWrite: false, // Prevents translucent clipping sorting glitches
+                blending: THREE.AdditiveBlending
+              });
+
+              const faceMesh = new THREE.Mesh(triangleGeom, faceMat);
+              sculptureGroup.add(faceMesh);
+
+              faces.push({
+                mesh: faceMesh,
+                geometry: triangleGeom,
+                nodeA: newNode,
+                nodeB: na,
+                nodeC: nb
+              });
+
+              playTriChord = true;
+            }
+          }
+        }
+
+        // Play harmonic chords if triangle formed, otherwise standard pings
+        if (playTriChord) {
+          playChordSound();
+        } else {
+          playPingSound();
+        }
+
+        nodes.push(newNode);
+        
+        // Refresh UI state counters
+        nodesCountEl.innerText = nodes.length;
+        facesCountEl.innerText = faces.length;
+      }
+
+      function eraseLastFiveNodes() {
+        if (nodes.length === 0) return;
+        playFistSound();
+
+        const removalGoal = Math.min(5, nodes.length);
+        for (let r = 0; r < removalGoal; r++) {
+          const victim = nodes.pop();
+          
+          if (victim.mesh) {
+            sculptureGroup.remove(victim.mesh);
+          }
+
+          // Strip references out of line segments
+          for (let l = lines.length - 1; l >= 0; l--) {
+            const line = lines[l];
+            if (line.nodeA.id === victim.id || line.nodeB.id === victim.id) {
+              sculptureGroup.remove(line.mesh);
+              lines.splice(l, 1);
+            }
+          }
+
+          // Strip references out of triangles faces
+          for (let f = faces.length - 1; f >= 0; f--) {
+            const face = faces[f];
+            if (face.nodeA.id === victim.id || face.nodeB.id === victim.id || face.nodeC.id === victim.id) {
+              sculptureGroup.remove(face.mesh);
+              faces.splice(f, 1);
+            }
+          }
+        }
+
+        // Reset tracking vector to re-trigger extrusion bounds smoothly afterward
+        lastPlacedPos = (nodes.length > 0) ? nodes[nodes.length - 1].position : null;
+
+        nodesCountEl.innerText = nodes.length;
+        facesCountEl.innerText = faces.length;
+      }
+
+      function updateActiveColorMatrices() {
+        currentPaletteIndex = (currentPaletteIndex + 1) % PALETTES.length;
+        const pal = PALETTES[currentPaletteIndex];
+        
+        playColorSwooshSound();
+
+        // Update active mouse cursors
+        pointerMesh.children.forEach(child => {
+          child.material.color.setHex(pal.nodeColor);
+        });
+
+        // Dynamic update of pre-existing mesh elements
+        nodes.forEach(n => {
+          if (n.mesh) {
+            n.mesh.children.forEach(child => {
+              child.material.color.setHex(pal.nodeColor);
+            });
+          }
+        });
+
+        lines.forEach(l => {
+          l.mesh.material.color.setHex(pal.lineColor);
+        });
+
+        faces.forEach(f => {
+          f.mesh.material.color.setHex(pal.faceColor);
+        });
+      }
+
+      // ----------------- MEDIAPIPE GESTURE RESOLVERS -----------------
+      let wasFist = false;
+      let wasPeace = false;
+      let wasPinch = false;
+      let wasOpenPalm = false;
+
+      // Coordinate helper
+      function getLength3D(a, b) {
+        return Math.sqrt(Math.pow(a.x - b.x, 2) + Math.pow(a.y - b.y, 2) + Math.pow(a.z - b.z, 2));
+      }
+
+      function resolveHandProtocols(landmarks, label) {
+        if (!landmarks) return;
+
+        // Identify standard finger coordinates
+        const thumbTip = landmarks[4];
+        const indexTip = landmarks[8];
+        const indexPip = landmarks[6];
+        const middleTip = landmarks[12];
+        const middlePip = landmarks[10];
+        const ringTip = landmarks[16];
+        const ringPip = landmarks[14];
+        const pinkyTip = landmarks[20];
+        const pinkyPip = landmarks[18];
+
+        // Finger fold flags (Y coordinate decreases as finger extends upwards)
+        const isIndexUp = indexTip.y < indexPip.y;
+        const isMiddleUp = middleTip.y < middlePip.y;
+        const isRingUp = ringTip.y < ringPip.y;
+        const isPinkyUp = pinkyTip.y < pinkyPip.y;
+
+        // ---------------- GESTURE DETECTORS ----------------
+        // 1. FIST: All 4 major fingers folded down
+        const isFist = !isIndexUp && !isMiddleUp && !isRingUp && !isPinkyUp;
+
+        // 2. PEACE SIGN: Index + Middle pointing up, Ring + Pinky folded down
+        const isPeace = isIndexUp && isMiddleUp && !isRingUp && !isPinkyUp;
+
+        // 3. COLOR PINCH: Distance between Right Thumb tip and Index tip is extremely small
+        const isPinch = getLength3D(thumbTip, indexTip) < 0.045 && isMiddleUp;
+
+        // 4. OPEN PALM: All major fingers fully extended
+        const isOpenPalm = isIndexUp && isMiddleUp && isRingUp && isPinkyUp;
+
+        // Map feedback triggers
+        if (label === 'Right') {
+          // A: FIST -> Erase last 5 nodes (one-shot trigger sequence)
+          if (isFist) {
+            if (!wasFist) {
+              eraseLastFiveNodes();
+              triggerHUDBanner("👊 DESTRUCTION PROTOCOL ACQUIRED — WIPING 5 NODES", "#F43F5E", "EXPLODING");
+              wasFist = true;
+            }
+            return "FIST";
+          } else {
+            wasFist = false;
+          }
+
+          // B: PEACE -> Toggle Rotate Freeze mode (one-shot)
+          if (isPeace) {
+            if (!wasPeace) {
+              isFreezeModeActive = !isFreezeModeActive;
+              playPingSound();
+              if (isFreezeModeActive) {
+                triggerHUDBanner("✌ FREEZE ACTIVE — AUTOMATIC SLOW SYSTEM ORBIT", "#10B981", "AUTO SPIN");
+              } else {
+                triggerHUDBanner("✌ FREEZE DISABLED — KINETIC LEFT-HAND ORBIT ALIGNED", "#06B6D4", "ACTIVE SCULPT");
+              }
+              wasPeace = true;
+            }
+            return "PEACE";
+          } else {
+            wasPeace = false;
+          }
+
+          // C: PINCH -> Cycle gorgeous neon theme presets
+          if (isPinch) {
+            if (!wasPinch) {
+              updateActiveColorMatrices();
+              triggerHUDBanner(`🤙 GRAPHIC MATRIX MATRIX SHIFTED — ${PALETTES[currentPaletteIndex].name}`, "#A855F7", "COLOR SHIFT");
+              wasPinch = true;
+            }
+            return "PINCH";
+          } else {
+            wasPinch = false;
+          }
+
+          // D: OPEN PALM -> Explode gravitation displacement mesh
+          if (isOpenPalm) {
+            if (!wasOpenPalm) {
+              playExplodeSound();
+              triggerHUDBanner("🖐 GRAV-SINGULARITY ACTIVATED — EXPLODING WEB", "#F59E0B", "CELL DILATION");
+              wasOpenPalm = true;
+            }
+            isExploding = true;
+            return "OPEN_PALM";
+          } else {
+            isExploding = false;
+            wasOpenPalm = false;
+          }
+
+          // Return default carving state
+          return "SCULPT";
+        }
+        
+        return null;
+      }
+
+      // Temporary banner notifications resolved inside UI
+      let bannerTimeout = null;
+      function triggerHUDBanner(text, colorHex, modeText) {
+        gestureBanner.innerText = text;
+        gestureBanner.style.color = colorHex;
+        gestureBanner.style.borderColor = colorHex + '40';
+        gestureBanner.style.boxShadow = `0 0 20px ${colorHex}30`;
+        modeEl.innerText = modeText;
+        modeEl.style.color = colorHex;
+
+        if (bannerTimeout) clearTimeout(bannerTimeout);
+        bannerTimeout = setTimeout(() => {
+          gestureBanner.innerText = "✓ INTERFACE ALIGNED - PROTOCOLS STANDBY";
+          gestureBanner.style.color = "#22D3EE";
+          gestureBanner.style.borderColor = "rgba(0, 255, 255, 0.1)";
+          gestureBanner.style.boxShadow = "none";
+          modeEl.innerText = isFreezeModeActive ? "AUTO SPIN" : "ACTIVE SCULPT";
+          modeEl.style.color = "#34D399";
+        }, 2200);
+      }
+
+      // ----------------- MEDIAPIPE ONRESULTS PIPELINE -----------------
+      const overlayCtx = overlayCanvas.getContext('2d');
+      let leftHandX = 0.5, leftHandY = 0.5;
+      let isLeftHandPresent = false;
+
+      // Knuckle path rendering
+      function drawSkeletonJointPath(ctx, landmarks, indices, color) {
+        ctx.beginPath();
+        indices.forEach((jointIndex, index) => {
+          const lm = landmarks[jointIndex];
+          const x = lm.x * overlayCanvas.width;
+          const y = lm.y * overlayCanvas.height;
+          if (index === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 8;
+        ctx.stroke();
+        ctx.shadowBlur = 0; // reset
+      }
+
+      function drawFullHandSkeletonOverlay(ctx, landmarks, isRightHand) {
+        const color = isRightHand ? '#00FFFF' : '#7B2FBE'; // cyan for sculpting, purple for camera orbit
+
+        drawSkeletonJointPath(ctx, landmarks, [0, 1, 2, 3, 4], color);
+        drawSkeletonJointPath(ctx, landmarks, [0, 5, 6, 7, 8], color);
+        drawSkeletonJointPath(ctx, landmarks, [9, 10, 11, 12], color);
+        drawSkeletonJointPath(ctx, landmarks, [13, 14, 15, 16], color);
+        drawSkeletonJointPath(ctx, landmarks, [0, 17, 18, 19, 20], color);
+        drawSkeletonJointPath(ctx, landmarks, [5, 9, 13, 17], color);
+
+        // Render nodes coordinates bubble markers
+        landmarks.forEach((lm, idx) => {
+          const x = lm.x * overlayCanvas.width;
+          const y = lm.y * overlayCanvas.height;
+          const isCriticalTip = [4, 8, 12, 16, 20].includes(idx);
+
+          ctx.beginPath();
+          ctx.arc(x, y, isCriticalTip ? 6 : 4.5, 0, 2 * Math.PI);
+          ctx.fillStyle = isCriticalTip ? '#FFFFFF' : color;
+          ctx.fill();
+          ctx.strokeStyle = '#000000';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        });
+      }
+
+      function onResults(results) {
+        // Adjust client rect sizing dynamically
+        if (overlayCanvas.width !== window.innerWidth || overlayCanvas.height !== window.innerHeight) {
+          overlayCanvas.width = window.innerWidth;
+          overlayCanvas.height = window.innerHeight;
+        }
+
+        // Wipe 2D canvas overlay
+        overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+
+        // Retain mirroring parameters inside backup context render bounds
+        overlayCtx.save();
+        overlayCtx.translate(overlayCanvas.width, 0);
+        overlayCtx.scale(-1, 1);
+
+        // Blit dark-tinted webcam backing frame in real-time
+        overlayCtx.globalAlpha = 0.22;
+        overlayCtx.drawImage(results.image, 0, 0, overlayCanvas.width, overlayCanvas.height);
+        overlayCtx.globalAlpha = 1.0;
+
+        let rightHandPresent = false;
+        isLeftHandPresent = false;
+
+        if (results.multiHandLandmarks && results.multiHandedness) {
+          for (let i = 0; i < results.multiHandLandmarks.length; i++) {
+            const landmarks = results.multiHandLandmarks[i];
+            const handedness = results.multiHandedness[i];
+            
+            // Mirror logic adjustment: MediaPipe label is inverted since raw feed is flipped
+            // Physical Right Hand tracks as 'Left' inside camera matrix perspective
+            const isRightHandPhys = handedness.label === 'Left';
+            
+            if (isRightHandPhys) {
+              rightHandPresent = true;
+              
+              // Draw cyan tracking lines
+              drawFullHandSkeletonOverlay(overlayCtx, landmarks, true);
+
+              // Extract 3D sculpting fingertip index coordinates (point 8)
+              const indexTip = landmarks[8];
+              
+              // Map mirroring mathematical coordinates inside standard 3D viewport limits
+              // x from 0-1 is inverted back so that hand going physical right moves 3D cursor right
+              const targetX = ( (1 - indexTip.x) - 0.5 ) * 16.0;
+              const targetY = -(indexTip.y - 0.5) * 12.0;
+              // Amplify depth Z parameters slightly relative to size
+              const targetZ = -5.0 + (indexTip.z * -30.0);
+
+              // Set target coordinates to interpolation loop
+              pointerX = targetX;
+              pointerY = targetY;
+              pointerZ = targetZ;
+
+              // Process gestures
+              const resolvedGesture = resolveHandProtocols(landmarks, 'Right');
+              
+              // Only spawn extrusions if sculpting protocol is active
+              if (resolvedGesture === 'SCULPT' && !isExploding) {
+                const pointerVector = new THREE.Vector3(pointerX, pointerY, pointerZ);
+                const currentTime = Date.now();
+                
+                let shouldSpawn = false;
+                if (!lastPlacedPos) {
+                  shouldSpawn = true;
+                } else {
+                  const shiftDist = pointerVector.distanceTo(lastPlacedPos);
+                  // Extrude new node once finger drifts further than 0.7 units from last placed point
+                  if (shiftDist > 0.7) {
+                    shouldSpawn = true;
+                  }
+                }
+
+                // Add 150ms placement rate throttler
+                if (shouldSpawn && (currentTime - lastPlacedTime > 150) && (nodes.length < 300)) {
+                  addNode(pointerX, pointerY, pointerZ);
+                  lastPlacedPos = pointerVector.clone();
+                  lastPlacedTime = currentTime;
+                }
+              }
+
+            } else {
+              // Physical Left hand is detected (camera tracks as 'Right' mirror)
+              isLeftHandPresent = true;
+              
+              // Draw Purple orbital skeleton shapes
+              drawFullHandSkeletonOverlay(overlayCtx, landmarks, false);
+
+              // Capture left hand wrist coordinates (point 0) to map camera angles
+              const wrist = landmarks[0];
+              leftHandX = wrist.x;
+              leftHandY = wrist.y;
+            }
+          }
+        }
+
+        overlayCtx.restore();
+
+        // Refresh UI hands sensors indicators
+        if (rightHandPresent && isLeftHandPresent) {
+          handsEl.innerText = "L + R ALIGNED";
+          handsEl.className = "text-emerald-400 font-bold";
+        } else if (rightHandPresent) {
+          handsEl.innerText = "R-HAND EXT";
+          handsEl.className = "text-cyan-400 font-bold";
+        } else if (isLeftHandPresent) {
+          handsEl.innerText = "L-HAND CAMERA";
+          handsEl.className = "text-purple-400 font-bold";
+        } else {
+          handsEl.innerText = "NO INPUTS";
+          handsEl.className = "text-rose-500 font-bold animate-pulse";
+          
+          // Smoothly snap right pointer out of view if right hand lost
+          pointerX = 999;
+          pointerY = 999;
+        }
+      }
+
+      // ----------------- PERFORMANCE MONITOR & TICK LOOP -----------------
+      let lastTime = performance.now();
+      let frames = 0;
+
+      function renderTick() {
+        requestAnimationFrame(renderTick);
+
+        // 1. Core Physics LERP updates for Explode gravitational collapse
+        if (isExploding) {
+          explodeFactor = THREE.MathUtils.lerp(explodeFactor, 1.0, 0.12);
+        } else {
+          explodeFactor = THREE.MathUtils.lerp(explodeFactor, 0.0, 0.15);
+        }
+
+        // Distort and flex coordinates of placed nodes dynamically
+        nodes.forEach(n => {
+          if (n.mesh) {
+            // Push vector outward from center origin coordinate
+            const dirVec = n.originalPosition.clone().normalize();
+            if (dirVec.lengthSq() === 0) dirVec.set(0, 1, 0);
+
+            // Shift position relative to factor scalar
+            const targetStretch = n.originalPosition.clone().add(dirVec.multiplyScalar(explodeFactor * 4.5));
+            n.mesh.position.lerp(targetStretch, 0.18);
+          }
+        });
+
+        // Loop vertices back into lines and faces arrays so the geometry updates beautifully
+        lines.forEach(l => {
+          if (l.mesh) {
+            const arr = l.mesh.geometry.attributes.position.array;
+            arr[0] = l.nodeA.mesh.position.x;
+            arr[1] = l.nodeA.mesh.position.y;
+            arr[2] = l.nodeA.mesh.position.z;
+            arr[3] = l.nodeB.mesh.position.x;
+            arr[4] = l.nodeB.mesh.position.y;
+            arr[5] = l.nodeB.mesh.position.z;
+            l.mesh.geometry.attributes.position.needsUpdate = true;
+          }
+        });
+
+        faces.forEach(f => {
+          if (f.mesh) {
+            const arr = f.mesh.geometry.attributes.position.array;
+            arr[0] = f.nodeA.mesh.position.x;
+            arr[1] = f.nodeA.mesh.position.y;
+            arr[2] = f.nodeA.mesh.position.z;
+            arr[3] = f.nodeB.mesh.position.x;
+            arr[4] = f.nodeB.mesh.position.y;
+            arr[5] = f.nodeB.mesh.position.z;
+            arr[6] = f.nodeC.mesh.position.x;
+            arr[7] = f.nodeC.mesh.position.y;
+            arr[8] = f.nodeC.mesh.position.z;
+            f.mesh.geometry.attributes.position.needsUpdate = true;
+            f.geometry.computeVertexNormals();
+          }
+        });
+
+        // 2. Smoothly track Pointer mesh location
+        if (pointerMesh) {
+          pointerMesh.position.set(pointerX, pointerY, pointerZ);
+        }
+
+        // 3. Orbital Camera rotations controls
+        if (isFreezeModeActive) {
+          // Slowly rotate entire space model automatically
+          currentAzimuth += 0.005;
+        } else if (isLeftHandPresent) {
+          // Left hand control: Map wrist (x,y) positions into targets
+          const dstAzimuth = (leftHandX - 0.5) * Math.PI * 2;
+          const dstElevation = -(leftHandY - 0.5) * Math.PI * 0.6; // lock elevation limits to avoid camera gimbal flips
+
+          currentAzimuth = THREE.MathUtils.lerp(currentAzimuth, dstAzimuth, 0.05);
+          currentElevation = THREE.MathUtils.lerp(currentElevation, dstElevation, 0.05);
+        } else {
+          // Idle ambient camera float drift
+          currentAzimuth += 0.001;
+          const ambientWave = 0.12 * Math.sin(Date.now() * 0.0008);
+          currentElevation = THREE.MathUtils.lerp(currentElevation, ambientWave, 0.02);
+        }
+
+        // Update positioning math on isometric plane coordinates
+        const radius = 17.5;
+        camera.position.x = radius * Math.sin(currentAzimuth) * Math.cos(currentElevation);
+        camera.position.z = radius * Math.cos(currentAzimuth) * Math.cos(currentElevation);
+        camera.position.y = radius * Math.sin(currentElevation);
+        camera.lookAt(0, 0, 0);
+
+        // 4. Subtle rotation loop for Star background particles
+        if (window.spaceStars) {
+          window.spaceStars.rotation.y += 0.0003;
+        }
+
+        // Render 3D viewport
+        renderer.render(scene, camera);
+
+        // 5. Calculate FPS render telemetry
+        frames++;
+        const now = performance.now();
+        if (now >= lastTime + 1000) {
+          fpsEl.innerText = `${Math.round((frames * 1000) / (now - lastTime))} FPS`;
+          frames = 0;
+          lastTime = now;
+        }
+      }
+
+      // ----------------- ACQUIRE CAMERA & INITIATE SYSTEM -----------------
+      let hands = null;
+
+      async function triggerNeuralIntegration() {
+        try {
+          statusText.innerText = "ACCESSING VIDEO SOURCE... PLEASE ALLOW CAM.";
+          
+          const rawStream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              width: { ideal: 640 },
+              height: { ideal: 480 },
+              facingMode: "user"
+            }
+          });
+
+          videoElement.srcObject = rawStream;
+          videoElement.play();
+
+          statusText.innerText = "STREAM CALIBRATED. LOADING DETECTORS.";
+
+          // Create and initialize MediaPipe Hands
+          hands = new Hands({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+          });
+
+          hands.setOptions({
+            maxNumHands: 2,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.6,
+            minTrackingConfidence: 0.6
+          });
+
+          hands.onResults(onResults);
+
+          // Connect stream to MediaPipe processor loop
+          const cameraSource = new Camera(videoElement, {
+            onFrame: async () => {
+              await hands.send({ image: videoElement });
+            },
+            width: 640,
+            height: 480
+          });
+
+          cameraSource.start();
+
+          statusText.innerText = "PROTOCOLS VERIFIED. DEPLOYING SPACE CORE.";
+          
+          // Render audio ping
+          playPingSound();
+
+          // Smoothly remove overlay gate layer
+          setTimeout(() => {
+            landingScreen.classList.add('opacity-0', 'pointer-events-none');
+            // Allow banner reset
+            triggerHUDBanner("✓ NEUROLINK SECURED. CARVE THE SPACE CONES.", "#00FFFF", "ACTIVE SCULPT");
+          }, 1200);
+
+        } catch (error) {
+          console.error("Camera access failed:", error);
+          statusText.innerText = "CONNECTION REJECTED. SPACE BRIDGE SEVERED.";
+          statusText.classList.add("text-rose-500", "font-bold");
+
+          // Inline advice panel (no alert blockages)
+          const errorCard = document.createElement("div");
+          errorCard.className = "text-[11px] text-rose-500/80 p-3 border border-rose-500/20 bg-rose-950/20 rounded mt-3 leading-relaxed max-w-sm mx-auto";
+          errorCard.innerHTML = "<strong>CRITICAL ERROR:</strong> Camera permissions are required to map gestures. Please click the camera block icon inside your URL bar, grant permissions, and refresh this software terminal.";
+          statusText.parentNode.appendChild(errorCard);
+        }
+      }
+
+      // Initialize ThreeJS platform automatically in standby background
+      init3D();
+      renderTick();
+
+      // Listeners
+      activateButton.addEventListener('click', () => {
+        initAudio();
+        triggerNeuralIntegration();
+      });
+
+      // Capture sculpture canvas helper
+      captureButton.addEventListener('click', () => {
+        playPingSound();
+        renderer.render(scene, camera);
+        const captureDataUrl = webglCanvas.toDataURL('image/png');
+        
+        const anchor = document.createElement('a');
+        anchor.download = 'softomus_sculpture.png';
+        anchor.href = captureDataUrl;
+        anchor.click();
+      });
+
+    </script>
+  </body>
+</html>
